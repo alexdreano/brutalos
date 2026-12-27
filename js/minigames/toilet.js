@@ -21,10 +21,13 @@ export function start(root, { best = 0, done }) {
   let st = 'intro', band = null, raf = 0, last = 0, T = 0, dead = false, over = false, record = best, result = { won: false, score: 0 }, G = {};
   const held = [false, false, false, false];
 
-  /* ── Horloge : le temps du morceau suit l'horloge audio ── */
-  const lat = () => Math.min(.25, audio.ctx?.outputLatency || 0), songT = () => G.running ? audio.now - G.t0 - lat() : G.frozen;
-  function run(from, lead) { audio.unlock(); band.open(); G.t0 = audio.now + lead - from; G.next = Math.max(0, Math.ceil(from / STEP - .01)); G.running = true; const n = Math.round(lead / (STEP * 4)); for (let i = 1; i <= Math.min(4, n); i++) { const at = lead - i * STEP * 4; if (at > 0) { audio.tone({ f: 1700, type: 'square', dur: .04, vol: .16, at }); audio.noise({ dur: .04, vol: .2, type: 'bandpass', f: 2600, at }); } } }
-  function halt() { G.frozen = Math.max(-2, audio.now - G.t0 - lat()); G.running = false; band.stopAll(.04); }
+  /* ── Horloge : le temps du morceau suit l'horloge audio ──
+     Si le téléphone ou l'ordinateur coupe le son, cette horloge se fige : le concert continue alors sur l'horloge du système (lag). */
+  let lag = 0, seenA = -1, seenP = 0, lastP = 0; const mute = () => performance.now() / 1000 - seenP > .25;
+  const clock = () => { const a = audio.now, p = performance.now() / 1000; if (a !== seenA) { seenA = a; seenP = p; } else if (mute()) lag += Math.min(.1, p - lastP); lastP = p; return a + lag; };
+  const lat = () => Math.min(.25, audio.ctx?.outputLatency || 0), songT = () => G.running ? clock() - G.t0 - lat() : G.frozen;
+  function run(from, lead) { audio.unlock(); band.open(); G.t0 = clock() + lead - from; G.next = Math.max(0, Math.ceil(from / STEP - .01)); G.running = true; const n = Math.round(lead / (STEP * 4)); for (let i = 1; i <= Math.min(4, n); i++) { const at = lead - i * STEP * 4; if (at > 0) { audio.tone({ f: 1700, type: 'square', dur: .04, vol: .16, at }); audio.noise({ dur: .04, vol: .2, type: 'bandpass', f: 2600, at }); } } }
+  function halt() { G.frozen = Math.max(-2, clock() - G.t0 - lat()); G.running = false; band.stopAll(.04); }
 
   function begin() {
     band?.destroy(); band = new Band(); const D = LEVEL; G = { D, notes: chart(1), t: -3, frozen: -3, score: 0, combo: 0, max: 0, hp: 60, ok: 0, perf: 0, tot: 0, inc: null, broken: -1, ampOn: true, power: true, fixed: 0, sec: -1, shake: 0, first: 0 };
@@ -106,7 +109,7 @@ export function start(root, { best = 0, done }) {
   }
 
   function update(dt) {
-    const t = G.t = songT(), I = G.inc; if (G.running) while (G.next < STEPS && G.t0 + G.next * STEP < audio.now + .13) { const at = G.t0 + G.next * STEP; if (at > audio.now - .03) band.step(G.next, Math.max(at, audio.now)); G.next++; }
+    const t = G.t = songT(), I = G.inc; if (G.running) while (G.next < STEPS && G.t0 + G.next * STEP < clock() + .13) { const at = G.t0 + G.next * STEP - lag; if (at > audio.now - .03 && !mute()) band.step(G.next, Math.max(at, audio.now)); G.next++; }
     for (let i = G.first; i < G.notes.length && G.running; i++) { const n = G.notes[i]; if (n.t > t + .1) break; if (!n.done && t - n.t > .15) miss(n); if (n.holding) { n.held += dt; G.score += dt * 120 * mul() * G.D.mult; if (Math.random() < dt * 14) stage.vib[n.lane] = 1; if (t >= n.t + n.hold) n.holding = false; } }
     while (G.first < G.notes.length && G.notes[G.first].done && !G.notes[G.first].holding && G.notes[G.first].t + G.notes[G.first].hold < t - .5) G.first++;
     if (I?.k === 'ampli') G.hp = Math.max(4, G.hp - dt * 2.4); if (I?.k === 'pile') { if (!I.wait) G.hp = Math.max(4, G.hp - dt * 1.1); battery(I, dt); } if (I?.k === 'corde') G.hp = Math.max(4, G.hp - dt * .8);

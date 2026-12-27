@@ -5,13 +5,16 @@ import { Room } from './bebe-draw.js';
 /* ── Réglages faciles à retoucher ── */
 const NIGHT = 110;                       // durée de la nuit (22 h → 7 h) en secondes
 const CRY = [6.5, 13];                     // montée des hurlements par seconde, début et fin de nuit
-const NEEDS = {
-  couche: { n: 'Couche', k: 1 }, biberon: { n: 'Biberon', k: 2 }, rot: { n: 'Rot', k: 3 }, bercer: { n: 'Bercer', k: 4 },
+const CALME = .45;                       // les hurlements montent moins vite pendant qu'on s'occupe de lui
+const NEEDS = {                          // d : consigne affichée pendant le soin, r : résumé de l'écran d'accueil
+  couche: { n: 'Couche', d: 'Tape les flèches dans l\'ordre', r: 'les flèches, dans l\'ordre' },
+  biberon: { n: 'Biberon', d: 'Maintiens <kbd>Espace</kbd> pour monter, relâche pour descendre : reste dans le vert', r: 'reste dans le vert' },
+  rot: { n: 'Rot', d: '<kbd>Espace</kbd> quand le cercle blanc touche le rond', r: 'tape au bon moment' },
+  bercer: { n: 'Bercer', d: '<kbd>←</kbd> <kbd>→</kbd> pousse quand la boule arrive au bout', r: 'pousse au bout' },
 };
 const LESSONS = [['biberon', 'rot'], ['couche'], ['bercer']]; // les premiers réveils servent d'apprentissage
 const CHAINS = [['couche', 'bercer'], ['biberon', 'rot', 'bercer'], ['biberon', 'rot', 'couche'], ['couche', 'biberon', 'rot'], ['bercer'], ['biberon', 'rot']];
 const JURONS = ["Me cago en la leche…", "Joder, joder, joder…", "Coño, otra vez…", "Hostia… qué peste.", "La madre que me parió…", "Son las tres, cabrón…", "Yo solo quería dormir, coño."];
-const FAUX = ["¡Que no, coño, eso no!", "Pas ça, joder !", "Mais qu'est-ce qu'il VEUT, hostia ?!"];
 const BIEN = ["Eso es, mi limoncito…", "Venga, a dormir, cariño…", "Así, así… muy bien."];
 const LULL = [76, 74, 71, 72, 74, 76, 79, 78, 76, 74, 76, 71, 69, 71];
 const ICO = {
@@ -26,7 +29,7 @@ const heure = p => { const m = Math.round(clamp(p) * 54) * 10 + 22 * 60; return 
 
 export function start(root, { best = 0, done }) {
   const ui = E('bebe', `<canvas></canvas><div class="bb-clock"><b>22 h 00</b><i><em></em></i></div><div class="bb-cry"><span>Hurlements</span><i><em></em></i></div><div class="bb-sleep"><b>0</b> min de sommeil</div>
-    <div class="bb-need"></div><div class="bb-say"></div><div class="bb-tip"></div><div class="bb-pop"></div><div class="bb-bar">${Object.entries(NEEDS).map(([k, v]) => `<button data-k="${k}" aria-label="${v.n}">${svg(k)}<kbd>${v.k}</kbd></button>`).join('')}</div><div class="bb-panel"></div>`);
+    <div class="bb-need"></div><div class="bb-say"></div><div class="bb-tip"></div><div class="bb-pop"></div><div class="bb-panel"></div>`);
   root.append(ui); const $ = s => ui.querySelector(s), room = new Room($('canvas')), clock = $('.bb-clock b'), prog = $('.bb-clock em'), cryEl = $('.bb-cry em'), sleepEl = $('.bb-sleep b'), needEl = $('.bb-need'), sayEl = $('.bb-say'), tipEl = $('.bb-tip'), popEl = $('.bb-pop'), panel = $('.bb-panel');
   let st = 'intro', G = {}, T = 0, raf = 0, last = 0, dead = false, over = false, seq, result = { won: false, score: 0 }, record = best, tip = '', sayT = 0; const held = new Set();
   const setSt = s => { st = s; ui.dataset.st = s; };
@@ -37,24 +40,23 @@ export function start(root, { best = 0, done }) {
   function wake(k) { const n = G.n++; G.chain = [...(LESSONS[n] || pick(CHAINS.filter(c => c !== G.lastC)))]; G.lastC = CHAINS.find(c => c.join() === G.chain.join()); G.mode = 'pleure'; G.cry = Math.max(G.cry, k || 24); next(); say(pick(JURONS)); }
   function next() {
     G.a = null; const k = G.need = G.chain.shift() || null; if (!k) { G.mode = 'dodo'; G.wait = 5.4 - Math.min(2.2, G.t / NIGHT * 2.6) + Math.random(); needEl.replaceChildren(); say(pick(BIEN)); setTip(''); G.kidOk = G.n > 2 && Math.random() < .7; return; }
-    G.age = 0; needEl.innerHTML = `<div>${svg(k)}</div>`; mark(); setTip(G.seen.has(k) ? '' : `<kbd>${NEEDS[k].k}</kbd> ${NEEDS[k].n.toLowerCase()}`);
+    needEl.innerHTML = `<div>${svg(k)}</div>`; care(k);
   }
-  const mark = () => ui.querySelectorAll('.bb-bar button').forEach(b => b.classList.toggle('on', G.a?.k === b.dataset.k));
-  function choose(k) {
-    if (st !== 'play' || G.a || G.kid) return; if (G.mode === 'dodo') { G.cry += 14; audio.no(); pop('Tu l\'as réveillé !', 'bad'); return wake(30); }
-    if (k !== G.need) { G.cry += 9; G.shake = 12; audio.no(); say(pick(FAUX)); const b = ui.querySelector(`[data-k=${k}]`); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; }
-    G.seen.add(k); audio.ok(); needEl.replaceChildren(); const A = G.a = { k, t: 0, n: 0 }; mark();
-    if (k === 'couche') { A.seq = Array.from({ length: 5 }, () => pick(['L', 'R', 'U', 'D'])); A.peeAt = Math.random() < .55 || !G.peed ? 2 : 9; setTip('Tape les flèches dans l\'ordre'); say('Respira por la boca…'); }
-    if (k === 'biberon') { A.y = .1; A.v = 0; A.f = 0; setTip('<kbd>Espace</kbd> maintiens et relâche : garde le lait dans la zone'); }
-    if (k === 'rot') { A.next = .9; setTip('<kbd>Espace</kbd> quand le cercle se referme'); }
-    if (k === 'bercer') { A.ph = 0; setTip('<kbd>←</kbd> <kbd>→</kbd> pousse le berceau au bout du balancement'); }
+  // Le soin démarre tout seul : la consigne s'affiche, un court temps pour la lire, et c'est parti.
+  const guide = k => setTip(`${svg(k)}<b>${NEEDS[k].n}</b><span>${NEEDS[k].d}</span>`), alerte = t => setTip(`<span>${t}</span>`);
+  function care(k) {
+    const A = G.a = { k, t: 0, n: 0, prep: G.seen.has(k) ? .7 : 1.5 }; G.seen.add(k); guide(k);
+    if (k === 'couche') { A.seq = Array.from({ length: 5 }, () => pick(['L', 'R', 'U', 'D'])); A.peeAt = Math.random() < .55 || !G.peed ? 2 : 9; }
+    if (k === 'biberon') { A.y = .1; A.v = 0; A.f = 0; }
+    if (k === 'rot') A.next = .9;
+    if (k === 'bercer') A.ph = 0;
   }
-  function ok(msg) { G.cry = Math.max(0, G.cry - 17); G.calm = 1; pop(msg, 'good'); audio.tone({ f: 660, dur: .1, vol: .1, type: 'triangle' }); audio.tone({ f: 990, dur: .2, vol: .1, at: .09, type: 'triangle' }); room.hearts(); next(); mark(); }
+  function ok(msg) { G.cry = Math.max(0, G.cry - 17); G.calm = 1; pop(msg, 'good'); audio.tone({ f: 660, dur: .1, vol: .1, type: 'triangle' }); audio.tone({ f: 990, dur: .2, vol: .1, at: .09, type: 'triangle' }); room.hearts(); next(); }
   const oops = (v, m) => { G.cry += v; G.shake = 8; audio.tone({ f: 170, dur: .1, vol: .1, type: 'triangle' }); if (m) pop(m, 'bad'); };
   function key(k) { // L R U D S
     const A = G.a;
-    if (G.kid && k === 'S') { const q = G.kid; if (q.out) return; q.n++; audio.tone({ f: 260 + q.n * 30, dur: .05, vol: .08, type: 'triangle' }); if (q.n >= 7) { q.out = true; say('A la cama. ¡YA!'); pop('Au lit !', 'good'); setTip(''); } return; } if (!A) return;
-    if (A.k === 'couche') { if (A.pee > 0) { if (k === 'S') { A.pee = 0; A.dodge = .7; pop('Bouclier !', 'good'); audio.noise({ dur: .3, vol: .2, type: 'bandpass', f: 1600 }); setTip('Tape les flèches dans l\'ordre'); } return; } if (k === 'S') return; if (k === A.seq[A.n]) { A.n++; A.pop = 1; audio.noise({ dur: .08, vol: .22, type: 'bandpass', f: 900 + A.n * 260 }); if (A.n === A.peeAt) { A.peeAt = 9; A.pee = 1.15; G.peed = true; setTip('<kbd>Espace</kbd> BOUCLIER !'); audio.alert(); } else if (A.n >= 5) ok('Tout propre !'); } else oops(3.5); }
+    if (G.kid && k === 'S') { const q = G.kid; if (q.out) return; q.n++; audio.tone({ f: 260 + q.n * 30, dur: .05, vol: .08, type: 'triangle' }); if (q.n >= 7) { q.out = true; say('A la cama. ¡YA!'); pop('Au lit !', 'good'); setTip(''); } return; } if (!A || A.prep > 0) return;
+    if (A.k === 'couche') { if (A.pee > 0) { if (k === 'S') { A.pee = 0; A.dodge = .7; pop('Bouclier !', 'good'); audio.noise({ dur: .3, vol: .2, type: 'bandpass', f: 1600 }); guide('couche'); } return; } if (k === 'S') return; if (k === A.seq[A.n]) { A.n++; A.pop = 1; audio.noise({ dur: .08, vol: .22, type: 'bandpass', f: 900 + A.n * 260 }); if (A.n === A.peeAt) { A.peeAt = 9; A.pee = 1.15; G.peed = true; alerte('<kbd>Espace</kbd> BOUCLIER !'); audio.alert(); } else if (A.n >= 5) ok('Tout propre !'); } else oops(3.5); }
     if (A.k === 'rot' && k === 'S') { const d = Math.abs(A.next - A.t); if (d < .15) { A.n++; A.pat = 1; A.next += Math.max(.5, .74 - A.n * .04); audio.taiko({ vol: .35, f: 130 }); if (A.n >= 5) { burp(); G.shake = 26; ok('BUUURP !'); } } else { oops(3); A.pat = .5; } }
     if (A.k === 'bercer' && (k === 'L' || k === 'R')) { const s = Math.sin(A.ph), want = k === 'R' ? 1 : -1; if (s * want > .74 && A.lastH !== Math.round(A.ph / Math.PI)) { A.lastH = Math.round(A.ph / Math.PI); A.n++; A.push = want; audio.pluck(midi(LULL[A.n - 1]), { vol: .5, bright: .8 }); audio.pluck(midi(LULL[A.n - 1] - 12), { vol: .25 }); if (A.n >= 7) ok('Il s\'endort…'); } else oops(2.5); }
   }
@@ -66,13 +68,14 @@ export function start(root, { best = 0, done }) {
     G.t += dt; const p = G.t / NIGHT, rate = CRY[0] + (CRY[1] - CRY[0]) * p, A = G.a; G.wet = Math.max(0, G.wet - dt);
     if (G.mode === 'dodo') {
       G.cry = Math.max(0, G.cry - dt * 7); G.sleep += dt * 540 / NIGHT;
-      if (G.kidOk && !G.kid && G.wait < 3.2) { G.kidOk = false; G.kid = { t: 0, n: 0, out: false }; G.wait += 5; say('No, no, no… tú también no…'); setTip('<kbd>Espace</kbd> × 7 : renvoie l\'aîné au lit !'); audio.door(); }
+      if (G.kidOk && !G.kid && G.wait < 3.2) { G.kidOk = false; G.kid = { t: 0, n: 0, out: false }; G.wait += 5; say('No, no, no… tú también no…'); alerte('<kbd>Espace</kbd> × 7 : renvoie l\'aîné au lit !'); audio.door(); }
       if (G.kid) { const q = G.kid; q.t += q.out ? -dt * 2.2 : dt; if (q.t > 3.5) { G.kid = null; for (const [i, f] of [392, 523, 466].entries()) audio.tone({ f, dur: .3, vol: .22, type: 'sawtooth', at: i * .16 }); G.cry += 14; G.shake = 20; setTip(''); pop('TUUUT !', 'bad'); wake(38); } else if (q.out && q.t < 0) { G.kid = null; G.wait = Math.min(G.wait, 1.6); } }
       if (!G.kid && G.mode === 'dodo' && (G.wait -= dt) <= 0 && G.t < NIGHT - 3) wake();
-    } else { G.age = (G.age || 0) + dt; G.cry += rate * dt * (A ? .3 : 1); }
-    if (A) {
+    } else G.cry += rate * dt * CALME;
+    if (A?.prep > 0) { if ((A.prep -= dt) <= 0) needEl.replaceChildren(); }
+    else if (A) {
       A.t += dt; A.pop = Math.max(0, (A.pop || 0) - dt * 5); A.pat = Math.max(0, (A.pat || 0) - dt * 5); A.push = (A.push || 0) * Math.exp(-dt * 6); if (A.dodge) A.dodge = Math.max(0, A.dodge - dt);
-      if (A.pee > 0 && (A.pee -= dt) <= 0) { G.wet = 6; oops(9, 'En pleine figure'); say('¡HOSTIA, EN LA BOCA NO!'); setTip('Tape les flèches dans l\'ordre'); audio.noise({ dur: .6, vol: .3, type: 'bandpass', f: 2400, to: 900 }); }
+      if (A.pee > 0 && (A.pee -= dt) <= 0) { G.wet = 6; oops(9, 'En pleine figure'); say('¡HOSTIA, EN LA BOCA NO!'); guide('couche'); audio.noise({ dur: .6, vol: .3, type: 'bandpass', f: 2400, to: 900 }); }
       if (A.k === 'biberon') { A.v += ((held.has('S') ? 1.05 : -.95) - A.v) * (1 - Math.exp(-dt * 6)); A.y = clamp(A.y + A.v * dt); A.c = .55 + Math.sin(A.t * 1.3) * .2; A.in = Math.abs(A.y - A.c) < .15; A.f = clamp(A.f + (A.in ? dt / 3 : -dt * .07)); if (A.in && Math.floor(A.t * 3.2) !== A.gl) { A.gl = Math.floor(A.t * 3.2); audio.tone({ f: 210, to: 330, type: 'sine', dur: .08, vol: .16 }); } if (A.f >= 1) ok('Tout bu !'); }
       if (A.k === 'rot' && A.t > A.next + .17) { oops(2); A.next = A.t + .7; }
       if (A.k === 'bercer') A.ph += dt * Math.PI / Math.max(.72, .98 - A.n * .02);
@@ -85,9 +88,9 @@ export function start(root, { best = 0, done }) {
   function frame(dt, vide) { if (st === 'pause') dt = 0; T += dt; if (sayT > 0 && (sayT -= dt) <= 0) sayEl.replaceChildren(); if (st === 'play') update(dt); if (!vide) room.draw({ T, dt, st, G, p: clamp((G.t || 0) / NIGHT), cry: clamp((G.cry || 0) / 100), won: result.lastWon }); }
   function loop(ts) { raf = requestAnimationFrame(loop); const dt = Math.min(.05, Math.max(0, (ts - last) / 1000)); last = ts; frame(dt); }
 
-  function intro() { G = { mode: 'dodo', cry: 0, t: 0 }; setSt('intro'); panel.replaceChildren(E('bb-card', `<h2>Nuit blanche à Murcia</h2><p>Gabriel est papa pour la deuxième fois. Regarde ce que veut le bébé, et fais-le vite.</p><div class="how">${Object.entries(NEEDS).map(([k, v]) => `<div>${svg(k)}<b>${v.n}</b><kbd>${v.k}</kbd></div>`).join('')}</div><p><b>Tiens jusqu'à 7 h du matin</b> sans que les hurlements atteignent le maximum.</p>${best ? `<p>Record : ${Math.round(best)} minutes de sommeil.</p>` : ''}<p class="go"><kbd>Espace</kbd> commencer <kbd>Échap</kbd> partir</p>`)); }
+  function intro() { G = { mode: 'dodo', cry: 0, t: 0 }; setSt('intro'); panel.replaceChildren(E('bb-card', `<h2>Nuit blanche à Murcia</h2><p>Gabriel est papa pour la deuxième fois. Dès que le bébé pleure, occupe-toi de lui : la consigne s'affiche en haut.</p><div class="how">${Object.entries(NEEDS).map(([k, v]) => `<div>${svg(k)}<b>${v.n}</b><span>${v.r}</span></div>`).join('')}</div><p><b>Tiens jusqu'à 7 h du matin</b> sans que les hurlements atteignent le maximum.</p>${best ? `<p>Record : ${Math.round(best)} minutes de sommeil.</p>` : ''}<p class="go"><kbd>Espace</kbd> commencer <kbd>Échap</kbd> partir</p>`)); }
   function end(won) {
-    setSt('end'); seq?.stop(); needEl.replaceChildren(); sayEl.replaceChildren(); setTip(''); popEl.replaceChildren(); G.a = null; G.kid = null; G.mode = won ? 'dodo' : 'pleure'; const s = Math.round(G.sleep), rec = s > record; record = Math.max(record, s); result = { won: result.won || won, score: Math.max(result.score, s), lastWon: won }; mark();
+    setSt('end'); seq?.stop(); needEl.replaceChildren(); sayEl.replaceChildren(); setTip(''); popEl.replaceChildren(); G.a = null; G.kid = null; G.mode = won ? 'dodo' : 'pleure'; const s = Math.round(G.sleep), rec = s > record; record = Math.max(record, s); result = { won: result.won || won, score: Math.max(result.score, s), lastWon: won };
     if (won) { audio.badge(); G.cry = 0; } else { G.cry = 100; for (let i = 0; i < 3; i++) setTimeout(() => !dead && wail(1), i * 420); }
     panel.replaceChildren(E('bb-card end', `<h2>${won ? 'Le soleil se lève' : 'Tout Murcia est réveillé'}</h2><p>${won ? 'Il dort. Il est sept heures. Ton réveil sonne.' : `Il était ${heure(G.t / NIGHT)}. Les voisins arrivent. Ils ne sourient pas.`}</p><div class="score"><b>${s}</b> minutes de sommeil${rec && s > 20 ? '<span>Record</span>' : ''}</div><p><b>${won ? 'Gabriel t\'embaucherait bien à plein temps.' : 'Prochaine fois, tiens jusqu\'à 7 h.'}</b></p><p class="go"><kbd>Espace</kbd> rejouer <kbd>Échap</kbd> retour au bureau</p>`));
   }
@@ -96,16 +99,16 @@ export function start(root, { best = 0, done }) {
   // boîte à musique en 7/8, évidemment
   function lullaby() { if (!audio.ctx) return { start() { }, stop() { } }; const bus = audio.bus(.9, audio.music), CH = [[52, 59, 64], [48, 55, 64], [43, 59, 62], [50, 57, 66]]; return new Sequencer(104, 2, (n, t) => { const s = n % 7, bar = n / 7 | 0, c = CH[bar % 4], q = G.mode === 'dodo' ? 1 : .45; if (s === 0 || s === 4) audio.tone({ f: midi(c[0]), type: 'sine', dur: 1.2, vol: .22 * q, t, bus }); audio.tone({ f: midi(c[s % 3] + 24), type: 'sine', dur: .5, vol: .055 * q, t, bus, verb: true }); if (s % 2 === 0 && (bar >> 2) % 2) audio.tone({ f: midi(LULL[(bar * 4 + s / 2) % 14] + 12), type: 'triangle', dur: .7, vol: .1 * q, t, bus, verb: true }); }); }
 
-  const quit = r => { if (over) return; over = true; seq?.stop(); setSt('over'); done(r); }, MAP = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', Space: 'S', KeyA: 'L', KeyD: 'R', KeyW: 'U', KeyS: 'D' }, NK = Object.keys(NEEDS);
+  const quit = r => { if (over) return; over = true; seq?.stop(); setSt('over'); done(r); }, MAP = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', Space: 'S', KeyA: 'L', KeyD: 'R', KeyW: 'U', KeyS: 'D' };
   const kd = e => {
     const c = e.code; if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
-    if (st === 'play') { const d = /^(Digit|Numpad)([1-4])$/.exec(c); if (d) return choose(NK[d[2] - 1]); if (c === 'Escape' || c === 'KeyP') return pause(); if (MAP[c]) { held.add(MAP[c]); key(MAP[c]); } return; }
+    if (st === 'play') { if (c === 'Escape' || c === 'KeyP') return pause(); if (MAP[c]) { held.add(MAP[c]); key(MAP[c]); } return; }
     if (c === 'Space' || c === 'Enter') { if (st === 'intro' || st === 'end') begin(); else if (st === 'pause') resume(); } else if (c === 'Escape') { if (st === 'intro') quit({ quit: true }); else if (st === 'pause') quit(result); else if (st === 'end') quit(result); }
   };
-  const ku = e => held.delete(MAP[e.code]), vis = () => !vis.off && pause(), hid = () => document.hidden && vis(), rs = () => room.resize(); ui.querySelectorAll('.bb-bar button').forEach(b => { b.onclick = () => { choose(b.dataset.k); b.blur(); }; });
+  const ku = e => held.delete(MAP[e.code]), vis = () => !vis.off && pause(), hid = () => document.hidden && vis(), rs = () => room.resize();
   addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', vis); document.addEventListener('visibilitychange', hid); addEventListener('resize', rs); intro(); last = performance.now(); raf = requestAnimationFrame(loop);
   return {
     destroy() { dead = true; cancelAnimationFrame(raf); seq?.stop(); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', vis); document.removeEventListener('visibilitychange', hid); removeEventListener('resize', rs); },
-    dbg: { vis, begin, choose, key, held, get G() { return G; }, get st() { return st; }, get result() { return result; }, sim(s, bot) { cancelAnimationFrame(raf); const cx = audio.ctx; audio.ctx = null; for (let i = 0; i < s * 60 && st === 'play'; i++) { if (bot?.(G) === true) break; frame(1 / 60, true); } audio.ctx = cx; frame(0); return { st, t: +G.t.toFixed(1), cry: Math.round(G.cry), need: G.need, a: G.a?.k, n: G.n, sleep: Math.round(G.sleep) }; } },
+    dbg: { vis, begin, key, held, get G() { return G; }, get st() { return st; }, get result() { return result; }, sim(s, bot) { cancelAnimationFrame(raf); const cx = audio.ctx; audio.ctx = null; for (let i = 0; i < s * 60 && st === 'play'; i++) { if (bot?.(G) === true) break; frame(1 / 60, true); } audio.ctx = cx; frame(0); return { st, t: +G.t.toFixed(1), cry: Math.round(G.cry), need: G.need, a: G.a?.k, n: G.n, sleep: Math.round(G.sleep) }; } },
   };
 }

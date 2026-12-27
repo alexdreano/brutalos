@@ -1,6 +1,10 @@
 // Tout le son du jeu est synthétisé ici (WebAudio) : aucun fichier audio à charger.
 class AudioEngine {
-  constructor() { this.ctx = null; this.muted = localStorage.getItem('dq-mute') === '1'; this.plucks = new Map(); }
+  constructor() { this.ctx = null; this.muted = localStorage.getItem('dq-mute') === '1'; this.plucks = new Map(); this.busy = false; this.doubt = false; this.checked = 0;
+    // Retour dans la page (navigateur quitté, appel, écran verrouillé) : on relance tout de suite, sinon au prochain contact.
+    const back = () => { if (document.hidden || !this.ctx) return; this.doubt = true; this.unlock(); };
+    document.addEventListener('visibilitychange', () => document.hidden ? this.ctx?.suspend().catch(() => { }) : back()); addEventListener('pageshow', back); addEventListener('focus', back);
+  }
 
   // À appeler dans un événement clavier/souris (règle d'autoplay des navigateurs).
   unlock() {
@@ -19,9 +23,26 @@ class AudioEngine {
       for (let ch = 0; ch < 2; ch++) { const a = ir.getChannelData(ch); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / a.length, 2.6); }
       this.verb = c.createConvolver(); this.verb.buffer = ir;
       const wet = c.createGain(); wet.gain.value = 0.35; this.verb.connect(wet).connect(this.master);
-      document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume());
+      c.onstatechange = () => { if (c === this.ctx && c.state !== 'running' && !document.hidden) { this.doubt = true; c.resume().catch(() => { }); } }; // coupé pendant qu'on joue
     }
-    if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume();
+    if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => { }); // « suspended », ou « interrupted » sur iPhone
+    if (this.doubt || performance.now() - this.checked > 3000) this.heal();
+  }
+  // Le son avance-t-il vraiment ? Un navigateur peut l'annoncer actif alors qu'il est figé.
+  async alive(ms) {
+    const c = this.ctx, t = c.currentTime, end = performance.now() + ms; if (c.state !== 'running') c.resume().catch(() => { });
+    while (performance.now() < end) { await new Promise(r => setTimeout(r, 40)); if (c.state === 'running' && c.currentTime > t) return true; } return false;
+  }
+  // Répare le son : relance, puis arrêt et relance, puis moteur neuf (jamais pendant un mini-jeu, dont les sons sont branchés sur l'ancien).
+  heal(force = false) {
+    this.force ||= force;
+    if (!this.ctx || document.hidden) return Promise.resolve(); if (this.healing) return this.healing;
+    return this.healing = (async () => {
+      const c = this.ctx; if (await this.alive(700)) { this.doubt = false; return; }
+      await Promise.race([c.suspend().then(() => c.resume()).catch(() => { }), new Promise(r => setTimeout(r, 300))]); if (await this.alive(500)) { this.doubt = false; return; }
+      if (this.busy || document.hidden || !(this.force || this.doubt)) return;
+      this.doubt = false; this.ctx = null; this.plucks.clear(); c.close().catch(() => { }); this.checked = performance.now(); this.unlock();
+    })().finally(() => { this.healing = null; this.force = false; this.checked = performance.now(); });
   }
   bus(v, dest) { const g = this.ctx.createGain(); g.gain.value = v; g.connect(dest || this.master); return g; }
   get now() { return this.ctx ? this.ctx.currentTime : performance.now() / 1000; }
@@ -92,7 +113,7 @@ export class Sequencer {
   start() { if (this.timer || !audio.ctx) return; this.n = 0; this.t = audio.now + 0.08; this.timer = setInterval(() => this.tick(), 25); }
   tick() {
     if (audio.ctx.state !== 'running') return;
-    if (audio.now - this.t > 0.5) this.t = audio.now + 0.05;
+    if (Math.abs(audio.now - this.t) > 0.5) this.t = audio.now + 0.05;
     while (this.t < audio.now + 0.14) { this.onStep(this.n++, this.t); this.t += 60 / this.bpm / this.div; }
   }
   stop() { clearInterval(this.timer); this.timer = 0; }
@@ -103,7 +124,7 @@ const CH = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 59, 64], [55, 59, 62, 6
 const MEL = [76, 0, 0, 79, 0, 76, 0, 74, 72, 0, 0, 0, 0, 69, 72, 0, 74, 0, 0, 72, 0, 74, 0, 76, 71, 0, 0, 0, 0, 0, 0, 0];
 let bus;
 export const worldMusic = new Sequencer(88, 4, (n, t) => {
-  bus ||= audio.bus(0.55, audio.music);
+  if (bus?.context !== audio.ctx) bus = audio.bus(0.55, audio.music);
   const s = n % 16, bar = (n >> 4) % 4, ch = CH[bar], rep = (n >> 6) % 4;
   if (s === 0 || s === 7 || s === 10) audio.tone({ f: midi(ch[0] - 12), type: 'triangle', dur: s ? 0.22 : 0.5, vol: 0.3, t, bus });
   if (s % 2 === 0) audio.tone({ f: midi(ch[(s / 2) % 4] + 12), type: 'square', dur: 0.14, vol: 0.035, t, bus });

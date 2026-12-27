@@ -2,14 +2,14 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Los Brutalos Quest : l'Open Space Maudit</title>
-<meta name="description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer sur ordinateur, avec le son.">
+<meta name="description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer avec le son.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://alexdreano.github.io/brutalos/">
 <meta property="og:title" content="Los Brutalos Quest : l'Open Space Maudit">
-<meta property="og:description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer sur ordinateur, avec le son.">
+<meta property="og:description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer avec le son.">
 <meta property="og:image" content="https://alexdreano.github.io/brutalos/img/apercu.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -30,6 +30,8 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
+<!-- Téléphones et tablettes seulement : commandes tactiles. Rien n'est chargé sur ordinateur. -->
+<script>if (matchMedia('(hover: none) and (pointer: coarse)').matches) import('./js/touch/touch.js').catch(console.error);</script>
 </head>
 <body>
 <main id="world">

@@ -22,13 +22,13 @@ function wipe(out) {
   return new Promise(r => { const t0 = performance.now(), D = out ? 650 : 420; let k = 0; const f = () => { const p = Math.min(1, (performance.now() - t0) / D); while (k < p * o.length) { const [x, y] = o[k++]; out ? g.fillRect(x, y, 1, 1) : g.clearRect(x, y, 1, 1); } if (p < 1) setTimeout(f, 12); else { if (!out) c.hidden = true; r(); } }; f(); });
 }
 async function launch(id) {
-  const M = MINIGAMES[id], root = $('#stage'); audio.battle(); worldMusic.stop(); await wipe(true); world.pause(); screen = 'game'; root.replaceChildren(); root.hidden = false;
+  const M = MINIGAMES[id], root = $('#stage'); audio.battle(); worldMusic.stop(); await Promise.all([wipe(true), audio.heal(true)]); audio.busy = true; world.pause(); screen = 'game'; root.replaceChildren(); root.hidden = false;
   let mod; try { mod = await M.load(); } catch (e) { console.error(e); }
   const res = await new Promise(done => {
     if (!mod) { const t = document.createElement('div'); t.className = 'mg-toast'; t.textContent = "Le mini-jeu n'a pas pu se charger. Vérifie ta connexion internet, puis réessaie."; root.append(t); setTimeout(() => done({ error: true, net: true }), 3500); wipe(false); return; }
     game = mod.start(root, { best: save.best[id] || 0, done }); wipe(false);
   });
-  await wipe(true); game?.destroy?.(); game = null; root.replaceChildren(); root.hidden = true; screen = 'play'; world.resume(); worldMusic.start(); await wipe(false);
+  await wipe(true); game?.destroy?.(); game = null; audio.busy = false; root.replaceChildren(); root.hidden = true; screen = 'play'; world.resume(); worldMusic.start(); await wipe(false);
   if (res.score > (save.best[id] || 0)) save.best[id] = res.score; store(); return res;
 }
 async function giveBadge(h) { save.flags[h.id] = true; store(); audio.badge(); refreshHud(); await say({}, [`Tu obtiens le ${h.badge} ${h.icon} !`]); if (world.map.gates.some(g => g.id === h.id)) audio.door(); }

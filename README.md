@@ -36,9 +36,12 @@ Une connexion est nécessaire en jeu : three.js vient de jsDelivr et les polices
 | Réglages du skate (durée, défis, vitesse) | haut de `js/minigames/skate.js` |
 | Réglages du bébé (durée de la nuit, hurlements) | haut de `js/minigames/bebe.js` |
 | Réglages du padel (niveau des adversaires) | haut de `js/minigames/padel.js` |
+| Commandes tactiles (téléphone, tablette) | `js/touch/games.js`, `js/touch/touch.js`, `css/touch.css` |
 | Le morceau | `js/minigames/toilet-song.js` |
 | Ajouter un mini-jeu | mode d'emploi dans `js/minigames/index.js` |
 
 Les commandes sont les mêmes sur les claviers AZERTY et QWERTY. L'aperçu affiché quand on partage le lien est `img/apercu.jpg` (balises `og:` de `index.html`, à adapter si l'adresse change).
+
+Sur téléphone et tablette, une ligne de `index.html` charge en plus la couche tactile (`js/touch/`). Elle envoie aux jeux les mêmes touches que le clavier, sans modifier leurs fichiers. Un ordinateur ne la télécharge jamais.
 
 La progression et les records sont enregistrés dans le navigateur de chaque joueur.
