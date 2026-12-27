@@ -1,0 +1,114 @@
+// Tout le son du jeu est synthétisé ici (WebAudio) : aucun fichier audio à charger.
+class AudioEngine {
+  constructor() { this.ctx = null; this.muted = localStorage.getItem('dq-mute') === '1'; this.plucks = new Map(); }
+
+  // À appeler dans un événement clavier/souris (règle d'autoplay des navigateurs).
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const c = this.ctx = new AC({ latencyHint: 'interactive' });
+      const comp = c.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 5;
+      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
+      this.master.connect(comp).connect(c.destination);
+      this.music = this.bus(0.5); this.sfx = this.bus(0.9);
+      const n = this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      // Petite réverbération générée
+      const ir = c.createBuffer(2, c.sampleRate * 1.8, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const a = ir.getChannelData(ch); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / a.length, 2.6); }
+      this.verb = c.createConvolver(); this.verb.buffer = ir;
+      const wet = c.createGain(); wet.gain.value = 0.35; this.verb.connect(wet).connect(this.master);
+      document.addEventListener('visibilitychange', () => document.hidden ? c.suspend() : c.resume());
+    }
+    if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume();
+  }
+  bus(v, dest) { const g = this.ctx.createGain(); g.gain.value = v; g.connect(dest || this.master); return g; }
+  get now() { return this.ctx ? this.ctx.currentTime : performance.now() / 1000; }
+  toggleMute() {
+    this.muted = !this.muted; localStorage.setItem('dq-mute', this.muted ? '1' : '0');
+    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.now, 0.02);
+    return this.muted;
+  }
+
+  tone({ f = 440, to, type = 'square', dur = 0.1, vol = 0.2, at = 0, t, bus, attack = 0.004, verb = false }) {
+    if (!this.ctx) return;
+    const c = this.ctx, s = t ?? c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, s);
+    if (to) o.frequency.exponentialRampToValueAtTime(Math.max(1, to), s + dur);
+    g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(vol, s + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+    o.connect(g).connect(bus || this.sfx); if (verb) g.connect(this.verb);
+    o.start(s); o.stop(s + dur + 0.02);
+  }
+  noise({ dur = 0.1, vol = 0.2, type = 'highpass', f = 2000, to, q = 0.8, at = 0, t, bus, attack = 0.002, verb = false }) {
+    if (!this.ctx) return;
+    const c = this.ctx, s = t ?? c.currentTime + at, n = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.noiseBuf; n.loop = true; fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f, s); if (to) fl.frequency.exponentialRampToValueAtTime(to, s + dur);
+    g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(vol, s + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+    n.connect(fl).connect(g).connect(bus || this.sfx); if (verb) g.connect(this.verb);
+    n.start(s, Math.random()); n.stop(s + dur + 0.02);
+  }
+  // Corde pincée (Karplus-Strong), utilisée comme koto.
+  pluck(f, { vol = 0.4, t, at = 0, bus, verb = true, dur = 1.4, bright = 0.5 } = {}) {
+    if (!this.ctx) return;
+    const c = this.ctx, key = Math.round(f * 10) + ':' + bright;
+    let b = this.plucks.get(key);
+    if (!b) {
+      const sr = c.sampleRate, N = Math.max(2, Math.round(sr / f)), len = Math.floor(sr * dur), ring = new Float32Array(N);
+      b = c.createBuffer(1, len, sr); const d = b.getChannelData(0);
+      let last = 0; for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; last = last + (r - last) * bright; ring[i] = last; }
+      for (let i = 0; i < len; i++) { const k = i % N, v = ring[k]; d[i] = v * Math.min(1, (len - i) / (sr * .1)); ring[k] = (v + ring[(k + 1) % N]) * 0.4985; }
+      this.plucks.set(key, b);
+    }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = vol;
+    s.connect(g).connect(bus || this.sfx); if (verb) g.connect(this.verb); s.start(t ?? c.currentTime + at);
+  }
+  taiko({ vol = 0.8, f = 95, t, at = 0, bus } = {}) {
+    if (!this.ctx) return; const s = t ?? this.now + at;
+    this.tone({ f: f * 1.7, to: f * 0.55, type: 'sine', dur: 0.5, vol, t: s, bus, verb: true });
+    this.noise({ dur: 0.05, vol: vol * 0.35, type: 'lowpass', f: 900, t: s, bus });
+  }
+
+  // Bruitages du monde
+  blip(p = 1) { this.tone({ f: 300 * p + Math.random() * 40, type: 'square', dur: 0.035, vol: 0.045 }); }
+  select() { this.tone({ f: 520, dur: 0.05, vol: 0.09 }); }
+  ok() { this.tone({ f: 520, dur: 0.06, vol: 0.1 }); this.tone({ f: 780, dur: 0.1, vol: 0.1, at: 0.06 }); }
+  no() { this.tone({ f: 170, dur: 0.12, vol: 0.12, type: 'sawtooth' }); this.tone({ f: 130, dur: 0.18, vol: 0.12, at: 0.1, type: 'sawtooth' }); }
+  step() { this.noise({ dur: 0.03, vol: 0.03, type: 'bandpass', f: 700 + Math.random() * 300 }); }
+  alert() { this.tone({ f: 900, dur: 0.08, vol: 0.14 }); this.tone({ f: 1350, dur: 0.22, vol: 0.14, at: 0.08 }); }
+  door() { this.noise({ dur: 0.45, vol: 0.14, type: 'bandpass', f: 500, to: 2600 }); this.tone({ f: 1046, dur: 0.1, vol: 0.1 }); this.tone({ f: 1568, dur: 0.18, vol: 0.1, at: 0.1 }); }
+  badge() { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => { this.tone({ f, dur: 0.16, vol: 0.12, at: i * 0.1 }); this.tone({ f: f / 2, dur: 0.16, vol: 0.14, at: i * 0.1, type: 'triangle' }); }); }
+  battle() { for (let i = 0; i < 12; i++) this.tone({ f: 200 + (i % 4) * 160 + i * 20, dur: 0.06, vol: 0.12, at: i * 0.055, type: 'sawtooth' }); }
+}
+export const audio = new AudioEngine();
+export const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+
+// Séquenceur à anticipation : onStep(numéro, instant audio) pour chaque pas.
+export class Sequencer {
+  constructor(bpm, div, onStep) { this.bpm = bpm; this.div = div; this.onStep = onStep; this.timer = 0; }
+  start() { if (this.timer || !audio.ctx) return; this.n = 0; this.t = audio.now + 0.08; this.timer = setInterval(() => this.tick(), 25); }
+  tick() {
+    if (audio.ctx.state !== 'running') return;
+    if (audio.now - this.t > 0.5) this.t = audio.now + 0.05;
+    while (this.t < audio.now + 0.14) { this.onStep(this.n++, this.t); this.t += 60 / this.bpm / this.div; }
+  }
+  stop() { clearInterval(this.timer); this.timer = 0; }
+}
+
+// Musique d'ambiance des bureaux : lo-fi chiptune tranquille.
+const CH = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 59, 64], [55, 59, 62, 65]];
+const MEL = [76, 0, 0, 79, 0, 76, 0, 74, 72, 0, 0, 0, 0, 69, 72, 0, 74, 0, 0, 72, 0, 74, 0, 76, 71, 0, 0, 0, 0, 0, 0, 0];
+let bus;
+export const worldMusic = new Sequencer(88, 4, (n, t) => {
+  bus ||= audio.bus(0.55, audio.music);
+  const s = n % 16, bar = (n >> 4) % 4, ch = CH[bar], rep = (n >> 6) % 4;
+  if (s === 0 || s === 7 || s === 10) audio.tone({ f: midi(ch[0] - 12), type: 'triangle', dur: s ? 0.22 : 0.5, vol: 0.3, t, bus });
+  if (s % 2 === 0) audio.tone({ f: midi(ch[(s / 2) % 4] + 12), type: 'square', dur: 0.14, vol: 0.035, t, bus });
+  if (s === 4 || s === 12) audio.noise({ dur: 0.12, vol: 0.09, type: 'bandpass', f: 1700, t, bus });
+  if (s === 0 || s === 8 || s === 11) audio.tone({ f: 120, to: 42, type: 'sine', dur: 0.16, vol: 0.4, t, bus });
+  if (s % 2 === 0) audio.noise({ dur: 0.025, vol: s % 4 ? 0.05 : 0.025, f: 7000, t: t + (s % 4 ? 0.02 : 0), bus });
+  if (rep) { const m = MEL[(n >> 1) % 32]; if (m && s % 2 === 0) audio.tone({ f: midi(m + (rep === 3 ? 12 : 0)), type: 'square', dur: 0.3, vol: 0.045, t, bus, verb: true }); }
+});

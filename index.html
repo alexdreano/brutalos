@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Deezer Quest : l'Open Space Maudit</title>
+<meta name="description" content="Un petit jeu entre potes.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><rect width='8' height='8' fill='%231b0f2e'/><path fill='%23a238ff' d='M1 5h1v2H1zM3 3h1v4H3zM5 1h1v6H5z'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&family=Yuji+Boku&family=Shippori+Mincho:wght@500;800&family=Rubik+Wet+Paint&family=Rubik+Spray+Paint&family=Grandstander:wght@500;700;900&family=Bangers&family=Barlow+Condensed:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tofu.css">
+<link rel="stylesheet" href="css/toilet.css">
+<link rel="stylesheet" href="css/skate.css">
+<link rel="stylesheet" href="css/bebe.css">
+<link rel="stylesheet" href="css/padel.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<main id="world">
+  <canvas id="game" aria-label="Les bureaux, vus de haut"></canvas>
+  <div id="bubbles"></div>
+  <div id="hud" hidden>
+    <div id="quest"><span class="tag">Objectif</span><span id="quest-text"></span></div>
+    <div id="badges"></div>
+    <canvas id="minimap"></canvas>
+    <div id="hint"></div>
+    <div id="keys"><kbd>←↑↓→</kbd> bouger <kbd>Maj</kbd> courir <kbd>Espace</kbd> parler <kbd>M</kbd> son</div>
+  </div>
+  <div id="zone"></div>
+  <div id="dialog" hidden>
+    <canvas id="portrait" width="56" height="56"></canvas>
+    <div class="box">
+      <div id="who"></div>
+      <p id="text"></p>
+      <div id="choices"></div>
+      <span id="next">▼</span>
+    </div>
+  </div>
+  <div id="title">
+    <div class="logo"><div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <h1>Deezer Quest</h1><h2>L'Open Space Maudit</h2></div>
+    <div id="menu"></div>
+    <p class="small">Clavier conseillé. Mets le son.</p>
+  </div>
+</main>
+<div id="stage" hidden></div>
+<canvas id="wipe" hidden></canvas>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
