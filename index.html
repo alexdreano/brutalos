@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Deezer Quest : l'Open Space Maudit</title>
-<meta name="description" content="Un petit jeu entre potes.">
+<title>Los Brutalos Quest : l'Open Space Maudit</title>
+<meta name="description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer sur ordinateur, avec le son.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://alexdreano.github.io/brutalos/">
+<meta property="og:title" content="Los Brutalos Quest : l'Open Space Maudit">
+<meta property="og:description" content="Cinq collègues, cinq épreuves absurdes, un open space dont on ne sort pas indemne. À jouer sur ordinateur, avec le son.">
+<meta property="og:image" content="https://alexdreano.github.io/brutalos/img/apercu.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><rect width='8' height='8' fill='%231b0f2e'/><path fill='%23a238ff' d='M1 5h1v2H1zM3 3h1v4H3zM5 1h1v6H5z'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +26,7 @@
 <link rel="stylesheet" href="css/padel.css">
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
@@ -32,7 +40,7 @@
     <div id="badges"></div>
     <canvas id="minimap"></canvas>
     <div id="hint"></div>
-    <div id="keys"><kbd>←↑↓→</kbd> bouger <kbd>Maj</kbd> courir <kbd>Espace</kbd> parler <kbd>M</kbd> son</div>
+    <div id="keys"><kbd>←↑↓→</kbd> bouger <kbd>Maj / Shift</kbd> courir <kbd>Espace</kbd> parler <kbd>M</kbd> son</div>
   </div>
   <div id="zone"></div>
   <div id="dialog" hidden>
@@ -46,7 +54,7 @@
   </div>
   <div id="title">
     <div class="logo"><div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-      <h1>Deezer Quest</h1><h2>L'Open Space Maudit</h2></div>
+      <h1>Los Brutalos Quest</h1><h2>L'Open Space Maudit</h2></div>
     <div id="menu"></div>
     <p class="small">Clavier conseillé. Mets le son.</p>
   </div>

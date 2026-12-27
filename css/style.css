@@ -42,7 +42,7 @@ kbd{font-family:var(--px);background:var(--cream);color:var(--ink);padding:0 .45
 
 #title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;background:linear-gradient(#140b22cc,#140b2266 45%,#140b22dd);z-index:10}
 .logo{text-align:center}
-.logo h1{font-family:var(--p2);font-weight:400;font-size:clamp(28px,6vw,76px);line-height:1.15;color:var(--cream);text-shadow:0 .07em 0 var(--violet),0 .14em 0 #5a17a0,0 .22em 0 var(--ink)}
+.logo h1{font-family:var(--p2);font-weight:400;font-size:clamp(18px,4.7vw,66px);line-height:1.15;color:var(--cream);text-shadow:0 .07em 0 var(--violet),0 .14em 0 #5a17a0,0 .22em 0 var(--ink)}
 .logo h2{font-weight:600;font-size:clamp(20px,2.8vw,36px);color:var(--gold);margin-top:22px;text-shadow:0 3px 0 var(--ink)}
 .eq{display:flex;gap:8px;height:64px;justify-content:center;align-items:flex-end;margin-bottom:26px}
 .eq i{width:14px;background:var(--violet);height:30%;animation:eq .9s steps(5) infinite alternate}

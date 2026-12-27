@@ -4,7 +4,7 @@ import { world, player, keys, freeze, frozen, getTarget, facePlayer, gateOwner, 
 import { HEROS, QUEST_END } from './data/personnages.js';
 import { MINIGAMES } from './minigames/index.js';
 
-const $ = s => document.querySelector(s), KEY = 'deezer-quest';
+const $ = s => document.querySelector(s), KEY = 'deezer-quest'; // ancien nom gardé exprès : le changer effacerait les parties en cours
 const blank = () => ({ flags: {}, best: {}, pos: null });
 let save = blank(); try { save = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
@@ -57,7 +57,10 @@ let items = [], sel = 0;
 function menu(list) { items = list; sel = 0; $('#menu').replaceChildren(...list.map((m, i) => { const b = document.createElement('button'); b.textContent = m.t; b.onmouseenter = () => { sel = i; mark(); }; b.onclick = () => { audio.unlock(); audio.ok(); m.f(); }; return b; })); mark(); }
 const mark = () => [...$('#menu').children].forEach((b, i) => b.classList.toggle('sel', i === sel));
 function mainMenu() { const has = Object.keys(save.flags).length || save.pos; menu([...(has ? [{ t: 'Continuer', f: play }] : []), { t: 'Nouvelle partie', f: () => has ? menu([{ t: 'Garder ma partie', f: mainMenu }, { t: 'Tout effacer et recommencer', f: () => { save = blank(); store(); play(); } }]) : play() }]); }
-function play() { screen = 'play'; $('#title').hidden = true; $('#hud').hidden = false; refreshHud(); world.setMode('play', save.pos); worldMusic.start(); }
+// Pendant la balade, on charge les mini-jeux (et le moteur 3D) l'un après l'autre pour qu'ils démarrent sans attente.
+let warm = false;
+function preload() { if (warm) return; warm = true; setTimeout(async () => { for (const M of Object.values(MINIGAMES)) try { await M.load(); } catch { } }, 2500); }
+function play() { preload(); screen = 'play'; $('#title').hidden = true; $('#hud').hidden = false; refreshHud(); world.setMode('play', save.pos); worldMusic.start(); }
 
 addEventListener('keydown', e => {
   audio.unlock(); if (e.metaKey || e.ctrlKey || e.altKey) return;

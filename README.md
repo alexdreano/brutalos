@@ -1,4 +1,4 @@
-# Deezer Quest : l'Open Space Maudit
+# Los Brutalos Quest : l'Open Space Maudit
 
 Petit jeu d'exploration façon Zelda / Pokémon dans des bureaux en U, avec des mini-jeux.
 HTML, CSS et JavaScript, sans installation ni compilation.
@@ -38,5 +38,7 @@ Une connexion est nécessaire en jeu : three.js vient de jsDelivr et les polices
 | Réglages du padel (niveau des adversaires) | haut de `js/minigames/padel.js` |
 | Le morceau | `js/minigames/toilet-song.js` |
 | Ajouter un mini-jeu | mode d'emploi dans `js/minigames/index.js` |
+
+Les commandes sont les mêmes sur les claviers AZERTY et QWERTY. L'aperçu affiché quand on partage le lien est `img/apercu.jpg` (balises `og:` de `index.html`, à adapter si l'adresse change).
 
 La progression et les records sont enregistrés dans le navigateur de chaque joueur.
