@@ -17,7 +17,7 @@ export const GAMES = {
     },
   },
 
-  /* Toilet Hero : on tape sur les pistes ; pile au doigt ; lettres à l'écran pour l'ampli. */
+  /* Toilet Hero : on tape sur les pistes ; pile et câble de l'ampli au doigt. */
   toilet: {
     async prepare() {
       const { Stage, KEYS } = await import('../minigames/toilet-draw.js'); if (Stage.t) return; Stage.t = 1; KEYS.fill('');
@@ -27,19 +27,20 @@ export const GAMES = {
       ['.how p', /^Appuie/, 'Tape sur la piste quand la note arrive sur la lunette.'],
       ['.th-side p', /La touche/, 'Tapote la piste grise, sans lâcher les autres.'],
       ['.th-inc.wires>p:not(.n)', /Tourne la pile/, 'Déplace la pile avec un doigt, tourne-la avec les boutons : <b class="pl">+</b> sur <b class="pl">+</b>, <b class="mi">−</b> sur <b class="mi">−</b>.'],
+      ['.th-inc.jack>p:not(.n)', /Amène la fiche/, 'Glisse la fiche avec un doigt jusque dans la prise, à fond.'],
       ['.th-inc.wires>p', /D F J K/, 'Remets tes pouces sur les pistes…'],
     ],
     mount({ pad, h, ui }) {
-      const D = h.dbg, lanes = E('t-full'), batt = E('t-full'), amp = E('t-letters'), tl = button(pad, 't-rot l', '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 3-6M9 2L7 6l5 2"/></svg>', 'KeyD'), tr = button(pad, 't-rot r', '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-6M15 2l2 4-5 2"/></svg>', 'KeyF');
-      pad.prepend(lanes, batt); pad.append(amp); for (const k of 'IJKL') button(amp, '', k, 'Key' + k);
+      const D = h.dbg, lanes = E('t-full'), batt = E('t-full'), tl = button(pad, 't-rot l', '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 3-6M9 2L7 6l5 2"/></svg>', 'KeyD'), tr = button(pad, 't-rot r', '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-3-6M15 2l2 4-5 2"/></svg>', 'KeyF');
+      pad.prepend(lanes, batt);
       const lane = x => Math.max(0, Math.min(3, Math.floor((x - geo.cx) / (geo.hw * .5) + 2)));
       press(lanes, e => { const l = lane(e.clientX), G = D.G; if (G.inc?.k === 'corde' && l === G.broken) { tap('Space'); return null; } down(LANES[l]); return LANES[l]; }, (e, c) => { c && up(c); });
       const f = new Map(); let tw = null; const ang = () => { const [a, b] = [...f.values()]; return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; };
       press(batt, e => { f.set(e.pointerId, { x: e.clientX, y: e.clientY }); tw = f.size === 2 ? ang() : null; }, e => { f.delete(e.pointerId); tw = null; }, e => {
-        const p = f.get(e.pointerId), I = D.G.inc; if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (I?.k !== 'pile' || I.wait || I.cool > .45) return;
-        const k = 1 / (ui.querySelector('.wires svg')?.getScreenCTM()?.a || .6) / f.size, c = v => Math.max(-40, Math.min(40, v)); I.x += c(dx * k * 1.15); I.y += c(dy * k * 1.15); if (f.size === 2) { const a = ang(); if (tw !== null) I.a += (a - tw + 540) % 360 - 180; tw = a; }
+        const p = f.get(e.pointerId), I = D.G.inc; if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (I?.k !== 'pile' && I?.k !== 'ampli' || I.wait || I.cool > .45) return;
+        const k = 1 / (ui.querySelector('.wires svg')?.getScreenCTM()?.a || .6) / f.size, c = v => Math.max(-40, Math.min(40, v)); I.x += c(dx * k * 1.15); I.y += c(dy * k * 1.15); if (f.size === 2 && I.k === 'pile') { const a = ang(); if (tw !== null) I.a += (a - tw + 540) % 360 - 180; tw = a; }
       });
-      return on => { const k = on ? D.G.inc?.k : ''; show(lanes, k !== 'pile' && k !== 'ampli'); show(batt, k === 'pile'); show(tl, k === 'pile'); show(tr, k === 'pile'); show(amp, k === 'ampli'); if (k !== 'pile') f.clear(); };
+      return on => { const k = on ? D.G.inc?.k : ''; show(lanes, k !== 'pile' && k !== 'ampli'); show(batt, k === 'pile' || k === 'ampli'); show(tl, k === 'pile'); show(tr, k === 'pile'); if (k !== 'pile' && k !== 'ampli') f.clear(); };
     },
   },
 

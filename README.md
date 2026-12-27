@@ -32,7 +32,7 @@ Une connexion est nécessaire en jeu : three.js vient de jsDelivr et les polices
 | Collègues qui se plaignent | `js/data/collegues.js` |
 | Plan des bureaux (murs, bureaux, meubles, portiques) | `js/world/map.js` |
 | Réglages du tofu (objectif, vitesse, paliers) | haut de `js/minigames/tofu.js` |
-| Réglages du concert (vitesse, pannes, séquence de l'ampli) | haut de `js/minigames/toilet.js` |
+| Réglages du concert (vitesse, pannes, câble de l'ampli) | haut de `js/minigames/toilet.js` |
 | Réglages du skate (durée, défis, vitesse) | haut de `js/minigames/skate.js` |
 | Réglages du bébé (durée de la nuit, hurlements) | haut de `js/minigames/bebe.js` |
 | Réglages du padel (niveau des adversaires) | haut de `js/minigames/padel.js` |

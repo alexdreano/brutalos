@@ -7,7 +7,7 @@ import { Stage, LANE, KEYS } from './toilet-draw.js';
 const LEVEL = { app: 1.55, miss: 3.2, gain: 1.2, inc: ['corde', 'ampli', 'pile', 'corde'], mult: 1.5 }; // vitesse, sévérité, pannes
 const CODES = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'];
 const MASH = 20;                                     // appuis pour changer une corde
-const AMP_SEQ = ['I', 'J', 'L', 'I', 'J', 'L', 'K', 'K', 'K']; // séquence pour rebrancher l'ampli
+const JACK = { vit: 360, tol: 15, aide: 36, fond: 60 }; // câble de l'ampli : vitesse (px/s), tolérance, zone où la prise guide la fiche, profondeur du clic
 const BATT = { vit: 330, tour: 210, pos: 24, ang: 13 }; // pile : vitesse (px/s), rotation (°/s), tolérances de position et d'angle
 const fmt = n => Math.round(n).toLocaleString('fr-FR'), E = (c, h = '', t = 'div') => { const e = document.createElement(t); e.className = c; e.innerHTML = h; return e; }, shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -60,7 +60,7 @@ export function start(root, { best = 0, done }) {
   function press(l) {
     held[l] = true; if (st !== 'play' || !G.running) return; if (G.broken === l) { audio.tone({ f: 90, dur: .06, vol: .1, type: 'triangle' }); return; } if (!G.ampOn) return;
     const t = songT(); let b = null, bd = .15; for (let i = G.first; i < G.notes.length; i++) { const n = G.notes[i], d = Math.abs(n.t - t); if (n.t > t + .2) break; if (!n.done && n.lane === l && d < bd) { b = n; bd = d; } }
-    if (b) good(b, bd < .05 ? 0 : bd < .095 ? 1 : 2); else if (t > 0) { G.hp -= .7; audio.noise({ dur: .04, vol: .1, type: 'bandpass', f: 700 }); }
+    if (b) good(b, bd < .05 ? 0 : bd < .095 ? 1 : 2); else if (t > 0 && !(G.elan?.l === l && t < G.elan.t)) { G.hp -= .7; audio.noise({ dur: .04, vol: .1, type: 'bandpass', f: 700 }); }
   }
   const release = l => { held[l] = false; for (const n of G.notes) if (n.holding && n.lane === l) { n.holding = false; if (n.t + n.hold - songT() > .25) band?.lead(false); } };
 
@@ -68,12 +68,40 @@ export function start(root, { best = 0, done }) {
   const grace = s => { const t = songT(); for (const n of G.notes) if (!n.done && n.t < t + s) n.skip = true; };
   function incident(k) {
     G.shake = 16; for (const n of G.notes) n.holding = false;
-    if (k === 'corde') { const l = Math.random() * 4 | 0; G.inc = { k, n: 0 }; G.broken = l; audio.tone({ f: 900, to: 130, type: 'sawtooth', dur: .35, vol: .22 }); audio.noise({ dur: .08, vol: .4, f: 3000 }); side.replaceChildren(E('th-inc', `<h3>Corde cassée !</h3><p>La touche <kbd style="background:${LANE[l]}">${KEYS[l]}</kbd> est morte. Continue à jouer et martèle :</p><div class="mash"><kbd>Espace</kbd><b>0<small>/${MASH}</small></b></div><i class="bar"><em></em></i>`)); }
-    if (k === 'ampli') { G.inc = { k, n: 0 }; G.ampOn = false; band.amp(false); audio.noise({ dur: .3, vol: .4, type: 'lowpass', f: 900 }); audio.tone({ f: 100, dur: .5, vol: .16, type: 'sawtooth' }); mid.replaceChildren(E('th-inc amp', `<h3>Ampli débranché !</h3><p>Rebranche-le : tape la séquence.</p><div class="seq">${AMP_SEQ.map(c => `<kbd>${c}</kbd>`).join('')}</div>`)); seqMark(); }
+    if (k === 'corde') { const l = Math.random() * 4 | 0; G.inc = { k, n: 0 }; G.broken = l; audio.tone({ f: 900, to: 130, type: 'sawtooth', dur: .35, vol: .22 }); audio.noise({ dur: .08, vol: .4, f: 3000 }); side.replaceChildren(E('th-inc', `<h3>Corde cassée !</h3><p>La touche <kbd style="background:${LANE[l]}">${KEYS[l]}</kbd> est morte. Continue à jouer et martèle-la, ou Espace :</p><div class="mash"><kbd style="background:${LANE[l]}">${KEYS[l]}</kbd><kbd>Espace</kbd><b>0<small>/${MASH}</small></b></div><i class="bar"><em></em></i>`)); }
+    if (k === 'ampli') { const sy = 95 + Math.random() * 110, bas = sy < 150; G.inc = { k, h: new Set(), sx: 400, sy, x: 200 + Math.random() * 40, y: sy + (bas ? 1 : -1) * (75 + Math.random() * 45), vx: 0, vy: 0, mou: 0 }; G.ampOn = false; band.amp(false); audio.noise({ dur: .3, vol: .4, type: 'lowpass', f: 900 }); audio.tone({ f: 100, dur: .5, vol: .16, type: 'sawtooth' }); jack(); }
     if (k === 'pile') { const a = pick2([0, 180]) + (Math.random() - .5) * 70; G.inc = { k, bad: 0, h: new Set(), sx: 478, sy: 196, sa: a, x: 130, y: 250, a: a + 110 + Math.random() * 140, vx: 0, vy: 0, va: 0, cool: 0 }; halt(); G.power = false; audio.tone({ f: 330, to: 30, type: 'sawtooth', dur: 1.1, vol: .2 }); wires(); }
   }
-  const seqMark = bad => { [...mid.querySelectorAll('.seq kbd')].forEach((e, i) => { e.className = i < G.inc.n ? 'ok' : i === G.inc.n ? 'cur' : ''; }); if (bad) { const s = mid.querySelector('.seq'); s.classList.remove('no'); void s.offsetWidth; s.classList.add('no'); } };
   function repaired(msg) { G.fixed++; G.score += 500 * G.D.mult; G.hp = Math.min(100, G.hp + 9); G.inc = null; G.lastFix = songT(); say(msg, 'big'); cheer(1); stage.streamers(5); }
+  /* L'ampli se débranche : on amène la fiche devant la prise et on l'enfonce jusqu'au clic. Le concert continue pendant ce temps. */
+  function jack() {
+    const I = G.inc, X = I.sx + 14, K = '#120d1f';
+    const w = I.el = E('th-inc wires jack', `<h3>Ampli débranché !</h3><p>Amène la fiche devant la prise et enfonce-la jusqu'au clic.</p>
+      <svg viewBox="0 0 640 300" font-family="Barlow Condensed"><rect width="640" height="300" fill="#2b0a1c"/><path d="M0 262 H640 V300 H0 Z" fill="#451430"/>
+      <path class="cab" fill="none" stroke="${K}" stroke-width="22" stroke-linecap="round"/><path class="cab" fill="none" stroke="#ff2e7e" stroke-width="12" stroke-linecap="round"/>
+      <g class="fi" stroke="${K}" stroke-width="5" stroke-linejoin="round"><path d="M-170 -10 L-140 -15 V15 L-170 10 Z" fill="#ff2e7e"/><rect x="-142" y="-21" width="78" height="42" rx="7" fill="#d9dce6"/><path d="M-126 -17 V17 M-114 -17 V17 M-102 -17 V17" stroke-width="4" opacity=".45"/><path d="M-64 -8 H-22 V-5 H-17 V-8 H-10 L0 0 L-10 8 H-17 V5 H-22 V8 H-64 Z" fill="#ffd98a" stroke-width="4"/><path d="M-46 -7 V7" stroke-width="4"/></g>
+      <g><rect x="${X}" y="14" width="250" height="262" rx="14" fill="#2f2447" stroke="${K}" stroke-width="6"/><rect x="${X + 34}" y="30" width="230" height="54" fill="#e8b33a" stroke="${K}" stroke-width="5"/><text x="${X + 46}" y="69" font-size="32" font-weight="800" fill="${K}">MARCHIOTTE</text><rect x="${X + 34}" y="100" width="230" height="160" fill="#1c1430" stroke="${K}" stroke-width="5"/><circle cx="${X + 136}" cy="180" r="62" fill="#4b3f68" stroke="${K}" stroke-width="6"/><circle class="hp" cx="${X + 136}" cy="180" r="26" fill="#8a7fae" stroke="${K}" stroke-width="5"/></g>
+      <g transform="translate(${I.sx} ${I.sy})"><rect class="halo" x="-7" y="-37" width="36" height="74" rx="10" fill="none" stroke="#ffd42e" stroke-width="8"/><rect y="-30" width="22" height="60" rx="5" fill="#c9cddb" stroke="${K}" stroke-width="5"/><path d="M0 -12 H13 V12 H0" fill="${K}"/></g>
+      <g class="zap" fill="none" stroke="#fff27a" stroke-width="7" stroke-linejoin="round" opacity="0" transform="translate(${I.sx} ${I.sy})"><path d="M-14 -48 L-26 -70 L-10 -66 L-18 -92M-14 48 L-28 66 L-12 68 L-24 92"/></g></svg>
+      <p class="n"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> déplacer la fiche</p>`); mid.replaceChildren(w);
+    I.fi = w.querySelector('.fi'); I.halo = w.querySelector('.halo'); I.cab = w.querySelectorAll('.cab'); showJack(I);
+  }
+  function showJack(I) {
+    const ok = I.in || Math.abs(I.y - I.sy) < JACK.tol, a = I.in ? 0 : Math.max(-11, Math.min(11, I.mou * .035)), r = a * Math.PI / 180, tx = I.x - 166 * Math.cos(r), ty = I.y - 166 * Math.sin(r);
+    I.fi.setAttribute('transform', `translate(${I.x.toFixed(1)} ${I.y.toFixed(1)}) rotate(${a.toFixed(1)})`); I.cab.forEach(c => c.setAttribute('d', `M-30 268 C${(tx * .5).toFixed(1)} 300 ${(tx - 80).toFixed(1)} ${(ty + 26 - I.mou * .12).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`)); I.halo.setAttribute('stroke', ok ? '#7dff8a' : '#ffd42e');
+  }
+  function plug(I, dt) {
+    const h = I.h, on = (a, b) => (h.has(b) ? 1 : 0) - (h.has(a) ? 1 : 0), k = 1 - Math.exp(-dt * 13), y0 = I.y; I.vx += (on('l', 'r') * JACK.vit - I.vx) * k; I.vy += (on('u', 'd') * JACK.vit - I.vy) * k;
+    I.x = Math.max(150, I.x + I.vx * dt); I.y = Math.max(40, Math.min(262, I.y + I.vy * dt)); const e = I.y - I.sy;
+    if (I.x <= I.sx) I.in = I.bute = false;
+    else if (I.in || Math.abs(e) < JACK.tol) { if (!I.in) { I.in = true; audio.noise({ dur: .04, vol: .3, type: 'bandpass', f: 3200 }); } I.y = I.sy; }
+    else { I.x = I.sx + .01; I.vx = Math.max(0, I.vx); if (Math.abs(e) < JACK.aide) I.y -= Math.sign(e) * Math.min(Math.abs(e), 150 * dt); if (!I.bute) { I.bute = true; audio.tone({ f: 150, to: 80, type: 'triangle', dur: .09, vol: .3 }); G.shake = 5; } } // à côté du trou : elle bute, et glisse vers la prise si elle en est proche
+    I.mou += (((I.y - (I.py ?? y0)) / Math.max(dt, .001)) - I.mou) * k; I.py = I.y; showJack(I); if (I.in && I.x >= I.sx + JACK.fond) clic(I);
+  }
+  function clic(I) {
+    I.x = I.sx + JACK.fond; I.mou = 0; showJack(I); const w = I.el; w.classList.add('ok'); w.querySelector('h3').textContent = 'Rebranché !'; w.querySelector('p').innerHTML = 'Remets tes doigts sur <b>D F J K</b>…'; w.querySelector('.n').style.visibility = 'hidden'; setTimeout(() => w.remove(), 650);
+    G.ampOn = true; band.amp(true); band.lead(true); audio.noise({ dur: .05, vol: .5, type: 'bandpass', f: 1500 }); audio.tone({ f: 110, dur: .3, vol: .22, type: 'sawtooth' }); grace(1.3); repaired('Rebranché !');
+  }
   /* La guitare s'éteint : on tourne la pile, on la déplace, on la clipse. Le dessin est créé une seule fois, ensuite seule sa position change. */
   const pick2 = a => a[Math.random() * a.length | 0], RED = '#ff3b3b', BLU = '#3d74ff', gap = (a, b) => ((a - b) % 360 + 540) % 360 - 180; // écart d'angle, de -180 à 180
   function wires() {
@@ -112,7 +140,7 @@ export function start(root, { best = 0, done }) {
     const t = G.t = songT(), I = G.inc; if (G.running) while (G.next < STEPS && G.t0 + G.next * STEP < clock() + .13) { const at = G.t0 + G.next * STEP - lag; if (at > audio.now - .03 && !mute()) band.step(G.next, Math.max(at, audio.now)); G.next++; }
     for (let i = G.first; i < G.notes.length && G.running; i++) { const n = G.notes[i]; if (n.t > t + .1) break; if (!n.done && t - n.t > .15) miss(n); if (n.holding) { n.held += dt; G.score += dt * 120 * mul() * G.D.mult; if (Math.random() < dt * 14) stage.vib[n.lane] = 1; if (t >= n.t + n.hold) n.holding = false; } }
     while (G.first < G.notes.length && G.notes[G.first].done && !G.notes[G.first].holding && G.notes[G.first].t + G.notes[G.first].hold < t - .5) G.first++;
-    if (I?.k === 'ampli') G.hp = Math.max(4, G.hp - dt * 2.4); if (I?.k === 'pile') { if (!I.wait) G.hp = Math.max(4, G.hp - dt * 1.1); battery(I, dt); } if (I?.k === 'corde') G.hp = Math.max(4, G.hp - dt * .8);
+    if (I?.k === 'ampli') { G.hp = Math.max(4, G.hp - dt * 2.4); plug(I, dt); } if (I?.k === 'pile') { if (!I.wait) G.hp = Math.max(4, G.hp - dt * 1.1); battery(I, dt); } if (I?.k === 'corde') G.hp = Math.max(4, G.hp - dt * .8);
     if (!I && G.running && G.plan.length && t > G.plan[0].t && t > (G.lastFix ?? -9) + 5) { const p = G.plan.shift(); if (t < DUR - 9) incident(p.k); }
     const bar = Math.floor(t / STEP / 16), s = SECTIONS.findLastIndex(x => x.bar <= bar); if (s !== G.sec && s >= 0) { G.sec = s; secEl.textContent = SECTIONS[s].n; }
     if (G.hp <= 0) return finish(false); if (t > DUR + 1.6) return finish(true);
@@ -125,9 +153,8 @@ export function start(root, { best = 0, done }) {
     if (e.metaKey || e.ctrlKey || e.altKey) return; const c = e.code, l = CODES.indexOf(c); if (c === 'Space' || c.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return;
     if (st === 'play') {
       const I = G.inc; if (c === 'Escape') return pause();
-      if (I?.k === 'ampli') { const k = c.replace('Key', ''); if (/^[A-Z]$/.test(k)) { if (k === AMP_SEQ[I.n]) { I.n++; audio.tone({ f: 300 + I.n * 70, dur: .07, vol: .12 }); seqMark(); if (I.n >= AMP_SEQ.length) { G.ampOn = true; band.amp(true); band.lead(true); mid.replaceChildren(); audio.tone({ f: 110, dur: .25, vol: .2, type: 'sawtooth' }); grace(.7); repaired('Rebranché !'); } } else if ('IJKL'.includes(k)) { I.n = k === AMP_SEQ[0] ? 1 : 0; audio.no(); seqMark(true); } } return; }
-      if (I?.k === 'pile') { if (BK[c]) I.h.add(BK[c]); return; }
-      if (I?.k === 'corde' && c === 'Space') { I.n++; audio.tone({ f: 200 + I.n * 32, dur: .05, vol: .1, type: 'triangle' }); const b = side.querySelector('.mash b'); if (b) { b.firstChild.data = I.n; side.querySelector('.bar em').style.transform = `scaleX(${I.n / MASH})`; } if (I.n >= MASH) { G.broken = -1; side.replaceChildren(); grace(.35); repaired('Corde changée !'); } return; }
+      if (I?.k === 'pile' || I?.k === 'ampli') { if (BK[c]) I.h.add(BK[c]); return; }
+      if (I?.k === 'corde' && (c === 'Space' || l === G.broken)) { I.n++; audio.tone({ f: 200 + I.n * 32, dur: .05, vol: .1, type: 'triangle' }); const b = side.querySelector('.mash b'); if (b) { b.firstChild.data = I.n; side.querySelector('.bar em').style.transform = `scaleX(${I.n / MASH})`; } if (I.n >= MASH) { G.elan = { l: G.broken, t: songT() + .8 }; /* élan : les appuis en trop juste après ne pénalisent pas */ G.broken = -1; side.replaceChildren(); grace(.35); repaired('Corde changée !'); } return; }
       if (l >= 0) press(l); return;
     }
     if (st === 'intro') { if (c === 'Space' || c === 'Enter') { audio.unlock(); begin(); } else if (c === 'Escape') quit({ quit: true }); }
